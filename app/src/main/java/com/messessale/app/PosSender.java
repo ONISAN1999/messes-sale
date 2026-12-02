@@ -478,6 +478,104 @@ public class PosSender {
         if (code < 200 || code >= 300) throw new Exception("HTTP " + code);
     }
 
+    /* ============ Mobile Order: ลูกค้าสั่งผ่านลิงก์ ============ */
+    public static final String PUB = "bangfan";                       // ชื่อร้านบนหน้าเว็บ (สาธารณะ)
+    private static final String WEB_KEY = "~SzogWMaEhV3zZdYbj5WX9JBl";                 // กุญแจอ่านรายการ "ลูกค้าสั่ง" (ตรงกับกฎ Firebase)
+    public static final String ORDER_LINK = "https://onisan1999.github.io/messes-sale/";
+
+    public static class WebItem { public String name = ""; public int qty = 1, price = 0; public String note = ""; }
+    public static class WebOrder {
+        public String code = "", place = "", type = "", note = "", text = "";
+        public int total = 0; public long at = 0, preAt = 0;
+        public java.util.List<WebItem> items = new java.util.ArrayList<>();
+        public int minAgo() { return at <= 0 ? 0 : (int) Math.max(0, (now() - at) / 60000L); }
+    }
+
+    private static String rootUrl(Context c) {
+        String u = dbUrl(c);
+        while (u.endsWith("/")) u = u.substring(0, u.length() - 1);
+        return u;
+    }
+
+    private static String httpRaw(String url, String method, String body) throws Exception {
+        HttpURLConnection con = (HttpURLConnection) new URL(url).openConnection();
+        con.setConnectTimeout(9000); con.setReadTimeout(12000);
+        if ("PATCH".equals(method)) { con.setRequestMethod("POST"); con.setRequestProperty("X-HTTP-Method-Override", "PATCH"); }
+        else con.setRequestMethod(method);
+        con.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+        if (body != null) { con.setDoOutput(true); OutputStream os = con.getOutputStream(); os.write(body.getBytes("UTF-8")); os.close(); }
+        int code = con.getResponseCode(); if (code >= 200 && code < 300) lastOk = System.currentTimeMillis();
+        java.io.InputStream in = (code >= 200 && code < 300) ? con.getInputStream() : con.getErrorStream();
+        String out = "";
+        if (in != null) { java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream(); byte[] buf = new byte[4096]; int n; while ((n = in.read(buf)) > 0) bos.write(buf, 0, n); in.close(); out = new String(bos.toByteArray(), "UTF-8"); }
+        con.disconnect();
+        if (code < 200 || code >= 300) throw new Exception("HTTP " + code + " " + out);
+        return out;
+    }
+
+    /** ออเดอร์ที่ลูกค้ากดคัดลอกจากหน้าเว็บ (ยังไม่เข้า POS) — เรียกจาก background thread */
+    public static java.util.List<WebOrder> fetchWebOrders(Context c) throws Exception {
+        java.util.List<WebOrder> out = new java.util.ArrayList<>();
+        String q = "?orderBy=" + java.net.URLEncoder.encode("\"$key\"", "UTF-8") + "&endAt=" + java.net.URLEncoder.encode("\"" + WEB_KEY + "\"", "UTF-8");
+        String body = httpRaw(rootUrl(c) + "/weborders/" + PUB + ".json" + q, "GET", null);
+        if (body == null || body.trim().isEmpty() || body.trim().equals("null")) return out;
+        JSONObject root = new JSONObject(body);
+        java.util.Iterator<String> keys = root.keys();
+        while (keys.hasNext()) {
+            String k = keys.next();
+            JSONObject o = root.optJSONObject(k);
+            if (o == null) continue;
+            WebOrder w = new WebOrder();
+            w.code = k; w.place = o.optString("place", ""); w.type = o.optString("type", ""); w.note = o.optString("note", "");
+            w.text = o.optString("text", ""); w.total = o.optInt("total", 0); w.at = o.optLong("at", 0); w.preAt = o.optLong("preAt", 0);
+            JSONArray arr = o.optJSONArray("items");
+            if (arr != null) for (int i = 0; i < arr.length(); i++) {
+                JSONObject it = arr.optJSONObject(i); if (it == null) continue;
+                WebItem wi = new WebItem();
+                wi.name = it.optString("n", ""); wi.qty = Math.max(1, it.optInt("q", 1)); wi.price = it.optInt("p", 0); wi.note = it.optString("note", "");
+                if (!wi.name.isEmpty()) w.items.add(wi);
+            }
+            out.add(w);
+        }
+        java.util.Collections.sort(out, (a2, b2) -> Long.compare(b2.at, a2.at));
+        return out;
+    }
+
+    /** เมนูบนหน้าเว็บ + รายการที่ปิด "ของหมด" */
+    public static final java.util.List<String[]> webMenu = new java.util.ArrayList<>();   // {หมวด, ชื่อ, ราคา}
+    public static final java.util.Set<String> soldOut = new java.util.HashSet<>();
+    public static void fetchWebMenu(Context c) throws Exception {
+        String body = httpRaw(rootUrl(c) + "/pub/" + PUB + ".json", "GET", null);
+        java.util.List<String[]> m = new java.util.ArrayList<>(); java.util.Set<String> so = new java.util.HashSet<>();
+        if (body != null && !body.trim().equals("null") && !body.trim().isEmpty()) {
+            JSONObject root = new JSONObject(body);
+            JSONObject menu = root.optJSONObject("menu");
+            JSONArray cats = menu == null ? null : menu.optJSONArray("cats");
+            if (cats != null) for (int i = 0; i < cats.length(); i++) {
+                JSONObject cat = cats.optJSONObject(i); if (cat == null) continue;
+                JSONArray its = cat.optJSONArray("items"); if (its == null) continue;
+                for (int j = 0; j < its.length(); j++) { JSONObject it = its.optJSONObject(j); if (it != null) m.add(new String[]{cat.optString("name", ""), it.optString("name", ""), String.valueOf(it.optInt("price", 0))}); }
+            }
+            JSONObject sj = root.optJSONObject("soldout");
+            if (sj != null) { java.util.Iterator<String> ks = sj.keys(); while (ks.hasNext()) so.add(ks.next()); }
+        }
+        synchronized (webMenu) { webMenu.clear(); webMenu.addAll(m); soldOut.clear(); soldOut.addAll(so); }
+    }
+    public static void setSoldOut(Context c, String name, boolean out) throws Exception {
+        JSONObject o = new JSONObject();
+        o.put("pub/" + PUB + "/soldout/" + zoneKey(name), out ? (Object) Boolean.TRUE : JSONObject.NULL);
+        o.put("shops/" + shop(c) + "/pubStamp", new JSONObject().put(".sv", "timestamp"));
+        httpRaw(rootUrl(c) + "/.json", "PATCH", o.toString());
+    }
+
+    /** ลบออเดอร์ลูกค้า (โหลดเข้า POS แล้ว / ไม่ใช้) — ต้องอัปเดต pubStamp ในโฟลเดอร์ลับไปพร้อมกัน กฎถึงยอมให้ลบ */
+    public static void deleteWebOrder(Context c, String code) throws Exception {
+        JSONObject o = new JSONObject();
+        o.put("weborders/" + PUB + "/" + code, JSONObject.NULL);
+        o.put("shops/" + shop(c) + "/pubStamp", new JSONObject().put(".sv", "timestamp"));
+        httpRaw(rootUrl(c) + "/.json", "PATCH", o.toString());
+    }
+
     /* ============ แจ้งเตือนเก็บกุ้งจากบ่อ ============ */
     public static final String K_HARVEST_EVERY = "harvest_every";   // 0 = ปิด, 30, 60 นาที
     public static final String K_HARVEST_LAST  = "harvest_last";

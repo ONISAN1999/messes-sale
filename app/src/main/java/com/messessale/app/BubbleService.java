@@ -74,7 +74,14 @@ public class BubbleService extends Service {
     private static final int MODE_CARD = 2; // โหมดการ์ดคำพูด (คัดลอกอย่างเดียว)
     private static final int MODE_ORDERS = 3; // โหมดจัดคิวส่งออเดอร์ (ไรเดอร์)
     private static final String F_ORDERS = "คิวส่ง";
-    private TextView segOrders;
+    private TextView segOrders, segWeb;
+    private static final int MODE_WEB = 4;  // ออเดอร์ที่ลูกค้าสั่งผ่านลิงก์
+    private static final String F_WEB = "ลูกค้าสั่ง";
+    private List<PosSender.WebOrder> webOrders = new ArrayList<>();
+    private final java.util.Set<String> webSeen = new java.util.HashSet<>();
+    private boolean webLoaded = false, webMenuOpen = false;
+    private String webRef = "";             // รหัสอ้างอิงลูกค้าของออเดอร์ที่กำลังทำ
+    private String webErr = "";
     private final List<String> deliverSeq = new ArrayList<>();   // ลำดับการส่งที่กดเอง (id ออเดอร์) — ว่าง = ใช้ลำดับโซนอัตโนมัติ
     private String zoneEditFor = null;                            // การ์ดที่กำลังตั้งโซน
     private List<PosSender.OrderStatus> posArchive = new ArrayList<>();   // ประวัติที่ POS เก็บแล้ว
@@ -121,6 +128,7 @@ public class BubbleService extends Service {
     private final Runnable bgPoll = new Runnable() {
         @Override public void run() {
             checkDoneOrders();
+            pollWeb();
             refreshBubble();
             posUi.postDelayed(this, BG_POLL_MS);
         }
@@ -383,7 +391,13 @@ public class BubbleService extends Service {
             case 2: g.setColor(WHITE); g.setStroke(dp(this, 3), MINT); label = "เสร็จ " + doneNew; txt = MINT; emoji = true; em = "✅"; break;
             case 3: g.setColors(new int[]{RED, 0xFFF97316}); g.setStroke(dp(this, 3), WHITE); label = "เกิน " + OVERDUE_MIN + " น."; txt = WHITE; emoji = true; em = "⏰"; break;
             case 4: g.setColor(0xFFF1F2F5); g.setStroke(dp(this, 3), RED); label = "ไม่มีเน็ต"; txt = RED; bubbleIcon.setColorFilter(0xFF9AA1AE); break;
-            default: g.setColor(WHITE); g.setStroke(dp(this, 3), preSoon > 0 ? LAVENDER : ACCENT); label = preSoon > 0 ? "📅 พรี " + preSoon : active > 0 ? active + " ออเดอร์" : "Messes"; txt = preSoon > 0 ? LAVENDER : TXT; bubbleIcon.setColorFilter(preSoon > 0 ? LAVENDER : ACCENT); break;
+            default: {
+                int wn = webOrders.size();
+                int col = wn > 0 ? SKY : preSoon > 0 ? LAVENDER : ACCENT;
+                g.setColor(WHITE); g.setStroke(dp(this, 3), col);
+                label = wn > 0 ? "🛒 สั่ง " + wn : preSoon > 0 ? "📅 พรี " + preSoon : active > 0 ? active + " ออเดอร์" : "Messes";
+                txt = wn > 0 || preSoon > 0 ? col : TXT; bubbleIcon.setColorFilter(col); break;
+            }
         }
         bubbleDisc.setBackground(g);
         bubbleIcon.setVisibility(emoji ? View.GONE : View.VISIBLE);
@@ -497,7 +511,8 @@ public class BubbleService extends Service {
         segCustomer = text(this, "ตอบลูกค้า", 12.5f, true, TXT);
         segStaff = text(this, "แจ้งพนักงาน", 12.5f, true, TXT);
         segOrders = text(this, "ออเดอร์", 12.5f, true, TXT);
-        for (TextView t : new TextView[]{segCard, segCustomer, segStaff, segOrders}) {
+        segWeb = text(this, "🛒", 12.5f, true, TXT);
+        for (TextView t : new TextView[]{segCard, segCustomer, segStaff, segOrders, segWeb}) {
             t.setGravity(Gravity.CENTER);
             t.setPadding(0, dp(this,8), 0, dp(this,8));
         }
@@ -505,9 +520,11 @@ public class BubbleService extends Service {
         Fx.onTap(segStaff, () -> { mode = MsgBuilder.MODE_STAFF; refreshSeg(); });
         Fx.onTap(segCard, () -> { mode = MODE_CARD; refreshSeg(); });
         Fx.onTap(segOrders, () -> { mode = MODE_ORDERS; refreshSeg(); });
+        Fx.onTap(segWeb, () -> { mode = MODE_WEB; refreshSeg(); });
         seg.addView(segCard, lpw(0.8f));
         seg.addView(segCustomer, lpw(1));
         seg.addView(segStaff, lpw(1));
+        seg.addView(segWeb, lpw(0.75f));
         seg.addView(segOrders, lpw(0.9f));
         LinearLayout.LayoutParams segLp = lp(MATCH, WRAP); segLp.topMargin = dp(this, 10);
         panelView.addView(seg, segLp);
@@ -1068,8 +1085,23 @@ public class BubbleService extends Service {
             bodyBox.addView(eb, ebl);
         }
 
+        if (!webRef.isEmpty() && !filter.equals(F_POS) && !filter.equals(F_WEB) && !filter.equals(F_ORDERS)) {
+            LinearLayout wb = row(this);
+            wb.setBackground(surfaceTint(this, 14, SKY));
+            wb.setPadding(dp(this,12), dp(this,9), dp(this,10), dp(this,9));
+            LinearLayout wc = col(this);
+            wc.addView(text(this, "🛒 จากลูกค้า · รหัส " + webRef, 12.5f, true, SKY));
+            wc.addView(text(this, "ตรวจรายการ เติมค่าส่ง/ช่องทางชำระ แล้วกดส่งเข้า POS", 10.5f, false, WHITE_DIM));
+            wb.addView(wc, lpw(1));
+            TextView cx = chip(this, "ยกเลิก", false);
+            Fx.onTap(cx, () -> { webRef = ""; orderNote = ""; MsgBuilder.clear(cats); shipFee = -1; preOn = false; setPlace("", null); buildPayRows(); rebuildBody(); refreshTotal(); });
+            wb.addView(cx);
+            LinearLayout.LayoutParams wl = lp(MATCH, WRAP); wl.bottomMargin = dp(this, 8);
+            bodyBox.addView(wb, wl);
+        }
         if (filter.equals(F_POS)) { buildPosStatus(); return; }
         if (filter.equals(F_ORDERS)) { buildDeliverQueue(); return; }
+        if (filter.equals(F_WEB)) { buildWebOrders(); return; }
 
         boolean showPhrase = filter.equals("ทั้งหมด") || filter.equals("คำพูด");
         if (showPhrase) {
@@ -2507,6 +2539,12 @@ public class BubbleService extends Service {
         posUi.postDelayed(this::fitPanel, 80);
         boolean card = mode == MODE_CARD;
         boolean ord = mode == MODE_ORDERS;
+        boolean web = mode == MODE_WEB;
+        if (segWeb != null) {
+            segWeb.setText(webOrders.isEmpty() ? "🛒" : "🛒 " + webOrders.size());
+            segWeb.setBackground(web ? glass(this, SKY, 10, 0) : null);
+            segWeb.setTextColor(web ? WHITE : webOrders.isEmpty() ? 0xFF6B7280 : SKY);
+        }
         if (segCard != null) {
             segCard.setBackground(card ? glass(this, ACCENT, 10, 0) : null);
             segCard.setTextColor(card ? WHITE : 0xFF6B7280);
@@ -2528,7 +2566,194 @@ public class BubbleService extends Service {
             filter = F_ORDERS; refreshFilters(); rebuildBody();
             fetchPosOrders(); posUi.removeCallbacks(posPoll); posUi.postDelayed(posPoll, 6000);
         }
-        else if (!card && !ord && (filter.equals("คำพูด") || filter.equals(F_ORDERS))) { filter = "ทั้งหมด"; refreshFilters(); rebuildBody(); }
+        else if (web && !filter.equals(F_WEB)) { filter = F_WEB; refreshFilters(); rebuildBody(); pollWeb(); }
+        else if (!card && !ord && !web && (filter.equals("คำพูด") || filter.equals(F_ORDERS) || filter.equals(F_WEB))) { filter = "ทั้งหมด"; refreshFilters(); rebuildBody(); }
+    }
+
+    /* ================= Mobile Order: ลูกค้าสั่งผ่านลิงก์ ================= */
+
+    /** ดึงรายการ "ลูกค้าสั่ง" (ทุก 10 วิ จาก bgPoll) + แจ้งเตือนรหัสใหม่ + ลบที่ค้างเกิน 24 ชม. */
+    private void pollWeb() {
+        if (!PosSender.ready(this)) return;
+        new Thread(() -> {
+            List<PosSender.WebOrder> got; String err = "";
+            try { got = PosSender.fetchWebOrders(BubbleService.this); }
+            catch (Exception e) { got = null; err = e.getMessage() == null ? e.toString() : e.getMessage(); }
+            if (got != null) for (PosSender.WebOrder w : new ArrayList<>(got)) if (w.at > 0 && PosSender.now() - w.at > 24L * 3600000L) { try { PosSender.deleteWebOrder(BubbleService.this, w.code); got.remove(w); } catch (Exception ignored) {} }
+            final List<PosSender.WebOrder> res = got; final String fe = err;
+            posUi.post(() -> {
+                if (res == null) { webErr = fe; if (panelOpen && filter.equals(F_WEB)) rebuildBody(); return; }
+                webErr = "";
+                for (PosSender.WebOrder w : res) if (!webSeen.contains(w.code)) {
+                    webSeen.add(w.code);
+                    if (webLoaded) simpleNotify("🛒 ลูกค้าสั่งผ่านลิงก์ · รหัส " + w.code, w.items.size() + " รายการ · " + w.total + " บาท" + (w.place.isEmpty() ? "" : " · " + w.place), 30 + Math.abs(w.code.hashCode() % 50));
+                }
+                webLoaded = true;
+                boolean changed = res.size() != webOrders.size();
+                webOrders = res;
+                refreshBubble();
+                if (panelOpen) { if (segWeb != null) { segWeb.setText(webOrders.isEmpty() ? "🛒" : "🛒 " + webOrders.size()); if (mode != MODE_WEB) segWeb.setTextColor(webOrders.isEmpty() ? 0xFF6B7280 : SKY); } if (filter.equals(F_WEB) && changed) rebuildBody(); }
+            });
+        }).start();
+    }
+
+    private void buildWebOrders() {
+        LinearLayout h = row(this);
+        h.addView(Masonry.header(this, "ลูกค้าสั่งผ่านลิงก์ (" + webOrders.size() + ")", SKY), lpw(1));
+        TextView rf = chip(this, "⟳", false);
+        Fx.onTap(rf, this::pollWeb);
+        h.addView(rf);
+        bodyBox.addView(h, lp(MATCH, WRAP));
+
+        LinearLayout lk = row(this);
+        TextView cpl = button(this, "🔗 คัดลอกลิงก์สั่งอาหารส่งลูกค้า", glass(this, SKY, 12, 0), 13);
+        Fx.onCopyTap(cpl, () -> { copy("สั่งอาหารได้ที่ลิงก์นี้เลยค่ะ เลือกเมนูแล้วกดคัดลอกส่งกลับมาในแชตได้เลย 🦐\n" + PosSender.ORDER_LINK, "คัดลอกลิงก์แล้ว — วางในแชตลูกค้า"); posUi.postDelayed(() -> { if (panelOpen) closePanel(); }, 150); });
+        lk.addView(cpl, lpw(1.6f));
+        TextView so = button(this, webMenuOpen ? "ปิดรายการเมนู" : "🚫 ของหมด", glass(this, SURFACE, 12, LINE), 13);
+        LinearLayout.LayoutParams sol = lpw(1); sol.leftMargin = dp(this, 6);
+        Fx.onTap(so, () -> { webMenuOpen = !webMenuOpen; rebuildBody(); if (webMenuOpen) refreshWebMenu(); });
+        lk.addView(so, sol);
+        LinearLayout.LayoutParams lkl = lp(MATCH, WRAP); lkl.topMargin = dp(this, 8); lkl.bottomMargin = dp(this, 10);
+        bodyBox.addView(lk, lkl);
+
+        if (!webErr.isEmpty()) {
+            TextView er = text(this, "⚠️ ดึงรายการลูกค้าสั่งไม่ได้: " + webErr, 12, true, RED);
+            er.setBackground(glass(this, 0xFFFEE2E2, 10, RED)); er.setPadding(dp(this,10), dp(this,8), dp(this,10), dp(this,8));
+            LinearLayout.LayoutParams el = lp(MATCH, WRAP); el.bottomMargin = dp(this, 8);
+            bodyBox.addView(er, el);
+        }
+
+        if (webMenuOpen) {
+            LinearLayout box = col(this);
+            box.setBackground(surfaceTint(this, 14, LINE));
+            box.setPadding(dp(this,12), dp(this,8), dp(this,12), dp(this,8));
+            box.addView(text(this, "แตะเมนูเพื่อปิด/เปิด \"ของหมด\" บนหน้าเว็บลูกค้า", 11.5f, false, WHITE_DIM));
+            List<String[]> menu; java.util.Set<String> sold;
+            synchronized (PosSender.webMenu) { menu = new ArrayList<>(PosSender.webMenu); sold = new java.util.HashSet<>(PosSender.soldOut); }
+            if (menu.isEmpty()) box.addView(text(this, "กำลังโหลดเมนูบนเว็บ… (หรือยังไม่ได้เผยแพร่เมนู)", 12, false, MUTED));
+            String lastCat = "";
+            for (final String[] it : menu) {
+                if (!it[0].equals(lastCat)) { lastCat = it[0]; TextView ch = text(this, it[0], 12, true, ACCENT); ch.setPadding(0, dp(this, 8), 0, dp(this, 2)); box.addView(ch); }
+                final boolean out = sold.contains(PosSender.zoneKey(it[1]));
+                LinearLayout r = row(this);
+                r.setPadding(0, dp(this, 7), 0, dp(this, 7));
+                TextView nm = text(this, it[1] + "  ·  " + it[2], 13, false, out ? MUTED : TXT);
+                if (out) nm.setPaintFlags(nm.getPaintFlags() | android.graphics.Paint.STRIKE_THRU_TEXT_FLAG);
+                r.addView(nm, lpw(1));
+                TextView tg = text(this, out ? "🚫 หมด" : "มีขาย", 11.5f, true, out ? RED : MINT);
+                tg.setBackground(glass(this, out ? 0xFFFEE2E2 : MINT_SOFT, 20, 0)); tg.setPadding(dp(this,10), dp(this,4), dp(this,10), dp(this,4));
+                r.addView(tg);
+                Fx.onTap(r, () -> {
+                    synchronized (PosSender.webMenu) { if (out) PosSender.soldOut.remove(PosSender.zoneKey(it[1])); else PosSender.soldOut.add(PosSender.zoneKey(it[1])); }
+                    rebuildBody();
+                    new Thread(() -> {
+                        try { PosSender.setSoldOut(BubbleService.this, it[1], !out); }
+                        catch (Exception e) { posUi.post(() -> { Toast.makeText(BubbleService.this, "❌ บันทึกของหมดไม่สำเร็จ — เช็คเน็ต", Toast.LENGTH_LONG).show(); refreshWebMenu(); }); }
+                    }).start();
+                });
+                box.addView(r, lp(MATCH, WRAP));
+            }
+            LinearLayout.LayoutParams bl = lp(MATCH, WRAP); bl.bottomMargin = dp(this, 10);
+            bodyBox.addView(box, bl);
+        }
+
+        if (webOrders.isEmpty()) {
+            TextView em = text(this, webLoaded ? "ยังไม่มีออเดอร์จากลิงก์ — ส่งลิงก์ให้ลูกค้าเลือกเมนูเองได้เลย" : "กำลังโหลด…", 13, false, WHITE_DIM);
+            em.setPadding(dp(this,2), dp(this,8), 0, 0);
+            bodyBox.addView(em);
+        }
+        for (final PosSender.WebOrder w : webOrders) {
+            LinearLayout card = col(this);
+            boolean pre = w.preAt > 0;
+            card.setBackground(glass(this, SURFACE, 14, pre ? LAVENDER : SKY));
+            card.setPadding(dp(this,12), dp(this,10), dp(this,12), dp(this,10));
+            LinearLayout top = row(this);
+            TextView code = text(this, w.code, 13, true, WHITE);
+            code.setBackground(glass(this, pre ? LAVENDER : SKY, 8, 0)); code.setPadding(dp(this,9), dp(this,4), dp(this,9), dp(this,4));
+            top.addView(code);
+            TextView pl = text(this, w.place.isEmpty() ? ("รับเอง".equals(w.type) ? "มารับเอง" : "(ยังไม่ระบุที่อยู่)") : w.place, 13.5f, true, TXT);
+            pl.setSingleLine(true); pl.setEllipsize(android.text.TextUtils.TruncateAt.END); pl.setPadding(dp(this, 8), 0, dp(this, 6), 0);
+            top.addView(pl, lpw(1));
+            top.addView(text(this, w.minAgo() < 1 ? "เมื่อครู่" : w.minAgo() + " น.", 11, false, MUTED));
+            card.addView(top, lp(MATCH, WRAP));
+            StringBuilder sb = new StringBuilder();
+            for (PosSender.WebItem it : w.items) { if (sb.length() > 0) sb.append("\n"); sb.append("×").append(it.qty).append(" ").append(it.name).append("  ").append(it.qty * it.price); if (!it.note.isEmpty()) sb.append(" (").append(it.note).append(")"); }
+            sb.append("\nรวม ").append(w.total).append(" บาท · ").append("รับเอง".equals(w.type) ? "🏠 มารับเอง" : "🛵 ให้ร้านส่ง");
+            if (pre) sb.append(" · 📅 นัด ").append(dayLabel(w.preAt + PosSender.offset)).append(" ").append(clockOf(w.preAt + PosSender.offset));
+            if (!w.note.isEmpty()) sb.append("\n📝 ").append(w.note);
+            TextView body = text(this, sb.toString(), 12.5f, false, 0xFF3A4150);
+            body.setPadding(0, dp(this, 7), 0, 0); body.setLineSpacing(dp(this, 2), 1f);
+            card.addView(body);
+            LinearLayout acts = row(this);
+            TextView ld = button(this, pre ? "📥 โหลดเป็นพรีออเดอร์" : "📥 โหลดเข้าตะกร้า (ตรวจ/แก้)", glass(this, pre ? LAVENDER : SKY, 10, 0), 12.5f);
+            ld.setPadding(dp(this,8), dp(this,9), dp(this,8), dp(this,9));
+            Fx.onTap(ld, () -> loadWebOrder(w));
+            acts.addView(ld, lpw(2));
+            TextView del = button(this, "🗑 ลบ", glass(this, SURFACE, 10, LINE), 12.5f);
+            del.setPadding(dp(this,8), dp(this,9), dp(this,8), dp(this,9));
+            LinearLayout.LayoutParams dl = lpw(0.8f); dl.leftMargin = dp(this, 6);
+            Fx.onHold(del, () -> removeWebOrder(w.code, true));
+            Fx.onTap(del, () -> Toast.makeText(this, "กดค้างที่ปุ่มลบเพื่อยืนยัน", Toast.LENGTH_SHORT).show());
+            acts.addView(del, dl);
+            LinearLayout.LayoutParams al = lp(MATCH, WRAP); al.topMargin = dp(this, 9);
+            card.addView(acts, al);
+            bodyBox.addView(card, posCardLp());
+        }
+    }
+
+    private void refreshWebMenu() {
+        new Thread(() -> { try { PosSender.fetchWebMenu(BubbleService.this); } catch (Exception ignored) {} posUi.post(() -> { if (panelOpen && filter.equals(F_WEB)) rebuildBody(); }); }).start();
+    }
+
+    private void removeWebOrder(final String code, final boolean toast) {
+        for (PosSender.WebOrder w : new ArrayList<>(webOrders)) if (w.code.equals(code)) webOrders.remove(w);
+        if (panelOpen && filter.equals(F_WEB)) rebuildBody();
+        refreshBubble();
+        new Thread(() -> {
+            try { PosSender.deleteWebOrder(BubbleService.this, code); if (toast) posUi.post(() -> Toast.makeText(BubbleService.this, "ลบ " + code + " แล้ว", Toast.LENGTH_SHORT).show()); }
+            catch (Exception e) { posUi.post(this::pollWeb); }
+        }).start();
+    }
+
+    /** โหลดออเดอร์ลูกค้าเข้าตะกร้า (โหมดแจ้งพนักงาน) — เมนูที่ยังไม่มีในแอปจะถูกเพิ่มให้อัตโนมัติ */
+    private void loadWebOrder(PosSender.WebOrder w) {
+        MsgBuilder.clear(cats);
+        shipFee = -1; payChannel = ""; payStatus = ""; orderNote = w.note;
+        editingId = null; editingLabel = ""; editingPrevText = ""; editingEdits = 0;
+        int added = 0;
+        for (PosSender.WebItem wi : w.items) {
+            MenuData.Item found = null;
+            for (MenuData.Cat c : cats) { if (c.name.equals("ค่าส่ง")) continue; for (MenuData.Item it : c.items) if (it.name.trim().equals(wi.name.trim())) { found = it; break; } if (found != null) break; }
+            if (found == null) {
+                MenuData.Cat target = null;
+                for (MenuData.Cat c : cats) if (!c.name.equals("ค่าส่ง")) { if (target == null) target = c; if ((wi.name.contains("ข้าว") && c.name.contains("ข้าว")) || (wi.name.contains("กุ้ง") && !wi.name.contains("ข้าว") && c.name.contains("กุ้ง"))) { target = c; break; } }
+                if (target == null) continue;
+                found = MenuData.newItem(wi.name.trim(), wi.price, false);
+                target.items.add(found); added++;
+            }
+            found.qty = wi.qty; found.note = wi.note;
+            if (found.custom || found.price <= 0) found.price = wi.price;
+        }
+        if (added > 0) { try { Store.saveMenu(this, cats); } catch (Exception ignored) {} }
+        webRef = w.code;
+        preOn = false; preDeposit = 0; prePaidFull = false; preCustomTime = false; preCustomDep = false;
+        if (w.preAt > 0) {
+            preOn = true;
+            java.util.Calendar c = java.util.Calendar.getInstance(); c.setTimeInMillis(w.preAt);
+            java.util.Calendar t = java.util.Calendar.getInstance();
+            preDayOff = (int) Math.max(0, Math.round((startOfDay(c) - startOfDay(t)) / 86400000.0));
+            preTime = String.format(java.util.Locale.US, "%02d:%02d", c.get(java.util.Calendar.HOUR_OF_DAY), c.get(java.util.Calendar.MINUTE));
+            preCustomTime = !java.util.Arrays.asList("10:00", "11:00", "12:00", "13:00", "16:00", "17:00", "18:00", "19:00", "20:00").contains(preTime);
+        }
+        preType = "รับเอง".equals(w.type) ? "รับเอง" : "ส่ง";
+        mode = MsgBuilder.MODE_STAFF;
+        filter = "ทั้งหมด";
+        String pl = w.place.isEmpty() && "รับเอง".equals(w.type) ? "รับเอง" : w.place;
+        setPlace(pl, null);
+        if (placeInput != null) placeInput.setText(pl);
+        refreshSeg(); refreshFilters(); buildPayRows(); refreshPosBtn();
+        rebuildBody(); refreshTotal();
+        Toast.makeText(this, "โหลดออเดอร์ลูกค้า " + w.code + " แล้ว — เติมค่าส่ง/ชำระ แล้วกดส่งเข้า POS" + (added > 0 ? " (เพิ่มเมนูใหม่ " + added + " รายการ)" : ""), Toast.LENGTH_LONG).show();
     }
 
     private void refreshFilters() {
@@ -2553,6 +2778,7 @@ public class BubbleService extends Service {
                 if (s.length() > 0) s.append("\n");
                 s.append("สถานะ : ").append(payStatus);
             }
+            if (!webRef.isEmpty()) { if (s.length() > 0) s.append("\n"); s.append("รหัสลูกค้า : ").append(webRef); }
             String pl = preLines();
             if (!pl.isEmpty()) { if (s.length() > 0) s.append("\n"); s.append(pl); }
             if (!orderNote.trim().isEmpty()) {
@@ -2764,7 +2990,7 @@ public class BubbleService extends Service {
     /** โหลดออเดอร์ที่ส่งไปแล้วกลับเข้าตะกร้าเพื่อแก้ไข */
     private void loadForEdit(PosSender.SendLog l) {
         MsgBuilder.clear(cats);
-        shipFee = -1; payChannel = ""; payStatus = ""; orderNote = "";
+        shipFee = -1; payChannel = ""; payStatus = ""; orderNote = ""; webRef = "";
         editingPrevText = l.lines;
         editingEdits = l.edits;
         java.util.regex.Pattern item = java.util.regex.Pattern.compile("^(.*?)(?: x(\\d+))? (\\d+) บาท(?: \\((.*)\\))?$");
@@ -2776,6 +3002,8 @@ public class BubbleService extends Service {
             if (t.startsWith("ช่องทางชำระ")) { int i = t.indexOf(":"); if (i > 0) payChannel = t.substring(i + 1).trim(); continue; }
             if (t.startsWith("สถานะ")) { int i = t.indexOf(":"); if (i > 0) payStatus = t.substring(i + 1).trim(); continue; }
             if (t.startsWith("หมายเหตุ")) { int i = t.indexOf(":"); if (i > 0) orderNote = t.substring(i + 1).trim(); continue; }
+            if (t.startsWith("รหัสลูกค้า")) { int i = t.indexOf(":"); if (i > 0) webRef = t.substring(i + 1).trim(); continue; }
+            if (t.startsWith("นัดส่ง") || t.startsWith("นัดรับ") || t.startsWith("มัดจำ")) continue;
             if (t.startsWith("ส่งฟรี")) { shipFee = 0; continue; }
             if (t.startsWith("ค่าส่ง")) {
                 java.util.regex.Matcher fm = fee.matcher(t);
@@ -2992,6 +3220,7 @@ public class BubbleService extends Service {
                 posBanner = r;
                 posBannerAt = System.currentTimeMillis();
                 if (sent) {
+                    if (!webRef.isEmpty()) { removeWebOrder(webRef, false); webRef = ""; }
                     pendingSendId = null;
                     editingId = null; editingLabel = ""; editingPrevText = ""; orderNote = "";
                     MsgBuilder.clear(cats); shipFee = -1;
