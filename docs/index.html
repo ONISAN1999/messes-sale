@@ -30,7 +30,8 @@ input,textarea{font:inherit;font-size:15px;width:100%;border:1.5px solid #dfe2e8
 .lbl{font-size:12px;color:#6b7280;font-weight:700;margin:10px 0 5px}
 .chips{display:flex;gap:6px;flex-wrap:wrap}.chips button{font:inherit;font-size:13px;font-weight:700;padding:8px 13px;border-radius:999px;background:#fff;border:1.5px solid #e3e5ea;color:#1f2430}
 .chips button.on{background:#fff1e8;border-color:#F05A28;color:#F05A28}
-.opt{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.opt button{font:inherit;font-size:12.5px;font-weight:700;padding:6px 11px;border-radius:999px;background:#fff;border:1.5px solid #e3e5ea;color:#1f2430}.opt button.on{background:#F05A28;border-color:#F05A28;color:#fff}.del{font:inherit;font-size:12.5px;font-weight:700;color:#d92d20;background:#fff;border:1.5px solid #f3c4c0;border-radius:999px;padding:6px 12px;margin-top:8px}.hint{display:block;font-size:11.5px;color:#8a91a0;margin-top:2px}
+.opt{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.opt button{font:inherit;font-size:12.5px;font-weight:700;padding:6px 11px;border-radius:999px;background:#fff;border:1.5px solid #e3e5ea;color:#1f2430}.opt button.on{background:#F05A28;border-color:#F05A28;color:#fff}.shut{background:#1f2430;color:#fff;border-radius:14px;padding:12px 14px;margin:10px 0 4px;font-size:13.5px;line-height:1.5}.shut b{display:block;font-size:15.5px;color:#ffd9c7}
+.del{font:inherit;font-size:12.5px;font-weight:700;color:#d92d20;background:#fff;border:1.5px solid #f3c4c0;border-radius:999px;padding:6px 12px;margin-top:8px}.hint{display:block;font-size:11.5px;color:#8a91a0;margin-top:2px}
 .btn{display:block;width:100%;text-align:center;font:inherit;font-weight:800;border-radius:13px;padding:14px 0;font-size:15.5px;border:0;margin-top:8px;text-decoration:none}
 .btn.o{background:#F05A28;color:#fff}.btn.g{background:#0866ff;color:#fff}.btn.w{background:#fff;border:1.5px solid #dfe2e8;color:#1f2430}.btn.t{background:none;color:#8a91a0}
 .ref{text-align:center;background:#fff1e8;border:1.5px dashed #F05A28;border-radius:14px;padding:14px;margin-bottom:10px}
@@ -45,12 +46,14 @@ pre{font:inherit;font-size:13px;line-height:1.6;white-space:pre-wrap;color:#3a41
 <div id="pMenu">
   <div class="hero"><b>🦐 กุ้งเผาบังฟาน คลอง 6</b><span>เลือกเมนู → กดคัดลอกออเดอร์ → วางส่งในแชตร้านได้เลย</span></div>
   <div class="tabs" id="tabs"></div>
+  <div class="bd hide" id="shutM" style="padding-bottom:0"><div class="shut"><b>🌙 ตอนนี้ร้านปิดรับออเดอร์</b><span class="shutTxt"></span></div></div>
   <div class="bd" id="menu"><div class="dim" style="padding:20px;text-align:center">กำลังโหลดเมนู…</div></div>
   <button class="cart hide" id="cartBar" onclick="show('pCart')"><span class="n" id="cN">0</span><b>ดูตะกร้า</b><span id="cT">0 บาท ›</span></button>
 </div>
 
 <div id="pCart" class="hide"><div class="bd">
   <button class="btn t" style="text-align:left;margin:0" onclick="show('pMenu')">‹ เลือกเมนูเพิ่ม</button>
+  <div class="shut hide" id="shutC"><b>🌙 ตอนนี้ร้านปิดรับออเดอร์</b><span class="shutTxt"></span></div>
   <div class="sec">รายการที่เลือก</div>
   <div class="card" id="lines" style="padding:4px 12px"></div>
   <div class="card">
@@ -65,6 +68,7 @@ pre{font:inherit;font-size:13px;line-height:1.6;white-space:pre-wrap;color:#3a41
   </div>
   <div class="tot"><span>รวมค่าอาหาร</span><span style="color:#F05A28" id="sum">0 บาท</span></div>
   <div class="dim">ยังไม่รวมค่าส่ง — ร้านจะแจ้งยอดสุดท้ายและช่องทางชำระในแชต</div>
+  <div class="warn hide" id="cartWarn"></div>
   <button class="btn o" onclick="doCopy()">📋 คัดลอกออเดอร์ ส่งให้ร้านในแชต</button>
 </div></div>
 
@@ -84,6 +88,22 @@ pre{font:inherit;font-size:13px;line-height:1.6;white-space:pre-wrap;color:#3a41
 const DB='https://gungpao-bangfan-default-rtdb.asia-southeast1.firebasedatabase.app', PUB='bangfan';
 const CHAT='https://m.me/infal.yeetoha';
 const ICON={'กุ้ง':'🦐','ข้าว':'🍚','Add':'➕'};
+const OPEN_H=10, CLOSE_H=1;   // เปิด 10:00 – ตี 1 (เวลาไทย)
+let shopMode='auto';
+function bkk(ms){return new Date((ms||Date.now())+7*3600e3);}                    // อ่านค่าด้วย getUTC*
+function inHours(ms){const h=bkk(ms).getUTCHours(); return h>=OPEN_H||h<CLOSE_H;}
+function isClosed(){return shopMode==='closed'||(shopMode!=='open'&&!inHours());}
+function applyShop(){
+  const c=isClosed();
+  const msg=shopMode==='closed'?'วันนี้ร้านปิดรับออเดอร์ชั่วคราว — ยังเลือกเมนูแล้ว "นัดเวลา (สั่งล่วงหน้า)" ได้ค่ะ':'ร้านเปิด 10:00 – ตี 1 ทุกวัน — ยังเลือกเมนูแล้ว "นัดเวลา (สั่งล่วงหน้า)" ไว้ก่อนได้ค่ะ';
+  document.querySelectorAll('.shutTxt').forEach(e=>e.textContent=msg);
+  $('shutM').classList.toggle('hide',!c); $('shutC').classList.toggle('hide',!c);
+  const nowBtn=$('cWhen').querySelector('[data-v="now"]'), preBtn=$('cWhen').querySelector('[data-v="pre"]');
+  nowBtn.classList.toggle('hide',c);
+  if(c&&when!=='pre') preBtn.click();
+}
+async function pollShop(){try{const r=await fetch(DB+'/pub/'+PUB+'/soldout/__shop.json'); const v=await r.json(); shopMode=(v==='open'||v==='closed')?v:'auto';}catch(e){} applyShop();}
+setInterval(pollShop,60000);
 let sold={}; const sk=n=>String(n).trim().replace(/[.#$\[\]\/]/g,'_');
 let cats=[], cart={}, type='ส่ง', when='now', lastText='', lastCode='';
 const $=id=>document.getElementById(id);
@@ -96,10 +116,11 @@ async function load(){
     const r=await fetch(DB+'/pub/'+PUB+'.json'); const all=await r.json(); const m=all&&all.menu;
     if(!m||!m.cats) throw 0;
     sold=(all&&all.soldout)||{};
+    shopMode=(sold.__shop==='open'||sold.__shop==='closed')?sold.__shop:'auto';
     cats=m.cats.filter(c=>c.items&&c.items.length);
   }catch(e){ $('menu').innerHTML='<div class="warn">โหลดเมนูไม่ได้ — ลองรีเฟรชหน้า หรือสั่งในแชตร้านได้เลยค่ะ</div>'; return; }
   $('tabs').innerHTML=cats.map((c,i)=>`<button class="${i?'':'on'}" onclick="go(${i},this)">${esc(c.name)}</button>`).join('');
-  drawMenu();
+  drawMenu(); applyShop();
 }
 function go(i,b){document.querySelectorAll('#tabs button').forEach(x=>x.classList.remove('on')); b.classList.add('on'); $('sec'+i).scrollIntoView({behavior:'smooth'});}
 function key(ci,ii){return ci+'_'+ii;}
@@ -164,8 +185,22 @@ async function put(o){
   const r=await fetch(DB+'/weborders/'+PUB+'/'+o.data.code+'.json',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(o.data)});
   return r.status;
 }
+function checkTime(){
+  applyShop();
+  const w=$('cartWarn'); w.classList.add('hide');
+  const bad=m=>{w.textContent=m; w.classList.remove('hide'); w.scrollIntoView({block:'center'}); return false;};
+  if(when==='pre'){
+    if(!$('preD').value||!$('preT').value) return bad('กรุณาเลือกวันและเวลาที่ต้องการก่อนค่ะ');
+    const d=new Date($('preD').value+'T'+$('preT').value);
+    if(isNaN(d)) return bad('วัน/เวลาที่เลือกไม่ถูกต้อง');
+    if(d.getTime()<Date.now()+10*60e3) return bad('เวลาที่นัดต้องเป็นเวลาในอนาคตค่ะ');
+    if(!inHours(d.getTime())) return bad('เวลาที่นัดอยู่นอกเวลาเปิดร้าน — ร้านเปิด 10:00 – ตี 1 ค่ะ');
+  } else if(isClosed()) return bad('ตอนนี้ร้านปิดรับออเดอร์ — เลือก "นัดเวลา (สั่งล่วงหน้า)" ได้ค่ะ');
+  return true;
+}
 async function doCopy(){
   if(!Object.keys(cart).length) return;
+  if(!checkTime()) return;
   let code=newCode(), o=build(code);
   lastText=o.text; lastCode=code;
   copyText(o.text);                       // คัดลอกทันทีในจังหวะที่กดปุ่ม
