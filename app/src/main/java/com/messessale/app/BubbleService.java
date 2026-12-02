@@ -510,7 +510,7 @@ public class BubbleService extends Service {
         segCard = text(this, "Card", 12.5f, true, TXT);
         segCustomer = text(this, "ตอบลูกค้า", 12.5f, true, TXT);
         segStaff = text(this, "แจ้งพนักงาน", 12.5f, true, TXT);
-        segOrders = text(this, "ออเดอร์", 12.5f, true, TXT);
+        segOrders = text(this, "📣 โพสต์", 12.5f, true, TXT);
         segWeb = text(this, "🛒", 12.5f, true, TXT);
         for (TextView t : new TextView[]{segCard, segCustomer, segStaff, segOrders, segWeb}) {
             t.setGravity(Gravity.CENTER);
@@ -1052,7 +1052,7 @@ public class BubbleService extends Service {
     }
 
     private void closePanel() {
-        closeConfirm(); closeTimePicker(); closePlacePicker();
+        closeConfirm(); closeTimePicker(); closePlacePicker(); closeFbPost();
         if (panelView != null) { try { wm.removeView(panelView); } catch (Exception ignored) {} panelView = null; }
         previewBox = null; previewText = null; bodyScroll = null; shipPlaceField = null; editorBar = null; posBtn = null; orderNoteInput = null;
         noteEditFor = null; priceEditFor = null;
@@ -1100,7 +1100,7 @@ public class BubbleService extends Service {
             bodyBox.addView(wb, wl);
         }
         if (filter.equals(F_POS)) { buildPosStatus(); return; }
-        if (filter.equals(F_ORDERS)) { buildDeliverQueue(); return; }
+        if (filter.equals(F_ORDERS)) { buildFbPost(); return; }
         if (filter.equals(F_WEB)) { buildWebOrders(); return; }
 
         boolean showPhrase = filter.equals("ทั้งหมด") || filter.equals("คำพูด");
@@ -2564,7 +2564,7 @@ public class BubbleService extends Service {
         if (card && !filter.equals("คำพูด")) { filter = "คำพูด"; refreshFilters(); rebuildBody(); }
         else if (ord && !filter.equals(F_ORDERS)) {
             filter = F_ORDERS; refreshFilters(); rebuildBody();
-            fetchPosOrders(); posUi.removeCallbacks(posPoll); posUi.postDelayed(posPoll, 6000);
+            refreshFbPost();
         }
         else if (web && !filter.equals(F_WEB)) { filter = F_WEB; refreshFilters(); rebuildBody(); pollWeb(); }
         else if (!card && !ord && !web && (filter.equals("คำพูด") || filter.equals(F_ORDERS) || filter.equals(F_WEB))) { filter = "ทั้งหมด"; refreshFilters(); rebuildBody(); }
@@ -2699,6 +2699,138 @@ public class BubbleService extends Service {
             card.addView(acts, al);
             bodyBox.addView(card, posCardLp());
         }
+    }
+
+    /* ---------------- โหมด 📣 โพสต์ Facebook (5 แบบ · ซิงก์ของหมด) ---------------- */
+    private View fbBox = null;
+
+    private void closeFbPost() {
+        if (fbBox != null) {
+            try {
+                android.view.inputmethod.InputMethodManager imm = (android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+                if (imm != null) imm.hideSoftInputFromWindow(fbBox.getWindowToken(), 0);
+            } catch (Exception ignored) {}
+            try { wm.removeView(fbBox); } catch (Exception ignored) {}
+            fbBox = null;
+        }
+    }
+
+    private void buildFbPost() {
+        final int style = FbPost.style(this);
+        final java.util.Set<String> sold;
+        synchronized (PosSender.webMenu) { sold = new java.util.HashSet<>(PosSender.soldOut); }
+        final String[] built = FbPost.build(FbPost.template(this, style), sold);
+
+        LinearLayout h = row(this);
+        h.addView(Masonry.header(this, "โพสต์ Facebook", SKY), lpw(1));
+        TextView rf = chip(this, "⟳", false);
+        Fx.onTap(rf, this::refreshFbPost);
+        h.addView(rf);
+        bodyBox.addView(h, lp(MATCH, WRAP));
+
+        bodyBox.addView(lbl("เลือกแบบโพสต์"));
+        LinearLayout r1 = row(this), r2 = row(this);
+        for (int i = 0; i < FbPost.NAMES.length; i++) {
+            final int fi = i;
+            boolean on = i == style;
+            TextView c = text(this, FbPost.NAMES[i] + (FbPost.edited(this, i) ? " ✎" : ""), 12.5f, true, on ? WHITE : TXT);
+            c.setGravity(Gravity.CENTER);
+            c.setSingleLine(true);
+            c.setPadding(dp(this, 6), dp(this, 10), dp(this, 6), dp(this, 10));
+            c.setBackground(on ? glass(this, SKY, 12, 0) : glass(this, SURFACE, 12, LINE));
+            Fx.onTap(c, () -> { FbPost.setStyle(this, fi); rebuildBody(); });
+            LinearLayout.LayoutParams cl = lpw(1); if (i != 0 && i != 3) cl.leftMargin = dp(this, 6);
+            (i < 3 ? r1 : r2).addView(c, cl);
+        }
+        LinearLayout.LayoutParams r1l = lp(MATCH, WRAP); r1l.topMargin = dp(this, 4);
+        bodyBox.addView(r1, r1l);
+        LinearLayout.LayoutParams r2l = lp(MATCH, WRAP); r2l.topMargin = dp(this, 6);
+        bodyBox.addView(r2, r2l);
+
+        int hid = 0; try { hid = Integer.parseInt(built[1]); } catch (Exception ignored) {}
+        TextView st = text(this, sold.isEmpty() ? "✅ ทุกเมนูพร้อมขาย — โพสต์ครบทุกรายการ" : "🚫 ของหมด " + sold.size() + " เมนู — ตัดออกจากโพสต์แล้ว " + hid + " บรรทัด (ปิด/เปิดของหมดได้ที่แท็บ 🛒)", 12, true, sold.isEmpty() ? MINT : RED);
+        st.setPadding(0, dp(this, 10), 0, dp(this, 8));
+        bodyBox.addView(st);
+
+        TextView go = button(this, "📋 คัดลอก + เปิด Facebook", glass(this, SKY, 12, 0), 15);
+        Fx.onTap(go, () -> {
+            copy(built[0], "คัดลอกโพสต์แล้ว — วางใน Facebook ได้เลย");
+            try {
+                android.content.Intent it = new android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://www.facebook.com/"));
+                it.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(it);
+                closePanel();
+            } catch (Exception e) { Toast.makeText(this, "เปิด Facebook ไม่ได้ — เปิดแอปเองแล้ววางได้เลย", Toast.LENGTH_LONG).show(); }
+        });
+        bodyBox.addView(go, lp(MATCH, WRAP));
+        LinearLayout br = row(this);
+        TextView cp = button(this, "📋 คัดลอกอย่างเดียว", glass(this, SURFACE, 12, LINE), 13);
+        Fx.onCopyTap(cp, () -> copy(built[0], "คัดลอกโพสต์แล้ว"));
+        br.addView(cp, lpw(1));
+        TextView ed = button(this, "✏️ แก้ข้อความแบบนี้", glass(this, SURFACE, 12, LINE), 13);
+        LinearLayout.LayoutParams edl = lpw(1); edl.leftMargin = dp(this, 8);
+        Fx.onTap(ed, () -> openFbEdit(style));
+        br.addView(ed, edl);
+        LinearLayout.LayoutParams brl = lp(MATCH, WRAP); brl.topMargin = dp(this, 8); brl.bottomMargin = dp(this, 10);
+        bodyBox.addView(br, brl);
+
+        bodyBox.addView(lbl("ตัวอย่างโพสต์"));
+        TextView pv = text(this, built[0], 13, false, TXT);
+        pv.setLineSpacing(dp(this, 2), 1f);
+        pv.setBackground(glass(this, 0xFFF7F8FA, 12, LINE));
+        pv.setPadding(dp(this,12), dp(this,10), dp(this,12), dp(this,10));
+        LinearLayout.LayoutParams pvl = lp(MATCH, WRAP); pvl.topMargin = dp(this, 4); pvl.bottomMargin = dp(this, 12);
+        bodyBox.addView(pv, pvl);
+    }
+
+    private void refreshFbPost() {
+        new Thread(() -> { try { PosSender.fetchWebMenu(BubbleService.this); } catch (Exception ignored) {} posUi.post(() -> { if (panelOpen && filter.equals(F_ORDERS)) rebuildBody(); }); }).start();
+    }
+
+    private void openFbEdit(final int style) {
+        closeFbPost();
+        final android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
+        final LinearLayout box = col(this);
+        box.setBackground(glass(this, SURFACE, 18, STROKE));
+        box.setPadding(dp(this,14), dp(this,12), dp(this,14), dp(this,14));
+        box.setElevation(dp(this, 20));
+        LinearLayout hd = row(this);
+        hd.addView(text(this, "✏️ แก้ข้อความ · " + FbPost.NAMES[style], 15, true, TXT), lpw(1));
+        TextView x = iconBtn(this, "✕");
+        Fx.onTap(x, this::closeFbPost);
+        hd.addView(x);
+        box.addView(hd, lp(MATCH, WRAP));
+        TextView tip = text(this, "บรรทัดที่ขึ้นต้นด้วย {ชื่อเมนู} จะหายเองเมื่อเมนูนั้นถูกปิด \"ของหมด\" · หลายเมนูคั่นด้วย | · เว้นบรรทัดว่างเพื่อแบ่งหมวด", 11.5f, false, WHITE_DIM);
+        tip.setPadding(0, dp(this, 6), 0, dp(this, 6));
+        box.addView(tip);
+        final EditText ed = input(this, "ข้อความต้นแบบ");
+        ed.setText(FbPost.template(this, style));
+        ed.setTextSize(13);
+        ed.setGravity(Gravity.TOP | Gravity.START);
+        ed.setSingleLine(false);
+        ed.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        ed.setVerticalScrollBarEnabled(true);
+        box.addView(ed, lp(MATCH, (int) (dm.heightPixels * 0.36f)));
+        LinearLayout br = row(this);
+        TextView rs = button(this, "คืนค่าเริ่มต้น", glass(this, SURFACE, 12, LINE), 13);
+        Fx.onTap(rs, () -> { FbPost.save(this, style, ""); Toast.makeText(this, "คืนค่าข้อความเริ่มต้นแล้ว", Toast.LENGTH_SHORT).show(); closeFbPost(); if (panelOpen) rebuildBody(); });
+        br.addView(rs, lpw(1));
+        TextView sv = button(this, "✓ บันทึก", glass(this, MINT, 12, 0), 14);
+        LinearLayout.LayoutParams svl = lpw(1.4f); svl.leftMargin = dp(this, 8);
+        Fx.onTap(sv, () -> { FbPost.save(this, style, ed.getText().toString()); Toast.makeText(this, "บันทึกแล้ว", Toast.LENGTH_SHORT).show(); closeFbPost(); if (panelOpen) rebuildBody(); });
+        br.addView(sv, svl);
+        LinearLayout.LayoutParams brl = lp(MATCH, WRAP); brl.topMargin = dp(this, 10);
+        box.addView(br, brl);
+
+        WindowManager.LayoutParams p = new WindowManager.LayoutParams(Math.min(dm.widthPixels - dp(this, 16), dp(this, 440)), WRAP, wtype(),
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL, PixelFormat.TRANSLUCENT);
+        p.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
+        p.y = dp(this, 12);
+        p.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN;
+        box.setFocusableInTouchMode(true);
+        box.setOnKeyListener((v, code, ev) -> { if (code == KeyEvent.KEYCODE_BACK && ev.getAction() == KeyEvent.ACTION_UP) { closeFbPost(); return true; } return false; });
+        fbBox = box;
+        wm.addView(box, p);
     }
 
     private void refreshWebMenu() {
