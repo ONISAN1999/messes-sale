@@ -393,7 +393,7 @@ public class BubbleService extends Service {
             case 4: g.setColor(0xFFF1F2F5); g.setStroke(dp(this, 3), RED); label = "ไม่มีเน็ต"; txt = RED; bubbleIcon.setColorFilter(0xFF9AA1AE); break;
             default: {
                 int wn = webOrders.size();
-                int col = wn > 0 ? SKY : preSoon > 0 ? LAVENDER : ACCENT;
+                int col = wn > 0 ? ACCENT : preSoon > 0 ? LAVENDER : ACCENT;
                 g.setColor(WHITE); g.setStroke(dp(this, 3), col);
                 label = wn > 0 ? "🛒 สั่ง " + wn : preSoon > 0 ? "📅 พรี " + preSoon : active > 0 ? active + " ออเดอร์" : "Messes";
                 txt = wn > 0 || preSoon > 0 ? col : TXT; bubbleIcon.setColorFilter(col); break;
