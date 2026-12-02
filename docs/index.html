@@ -30,7 +30,7 @@ input,textarea{font:inherit;font-size:15px;width:100%;border:1.5px solid #dfe2e8
 .lbl{font-size:12px;color:#6b7280;font-weight:700;margin:10px 0 5px}
 .chips{display:flex;gap:6px;flex-wrap:wrap}.chips button{font:inherit;font-size:13px;font-weight:700;padding:8px 13px;border-radius:999px;background:#fff;border:1.5px solid #e3e5ea;color:#1f2430}
 .chips button.on{background:#fff1e8;border-color:#F05A28;color:#F05A28}
-.opt{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.opt button{font:inherit;font-size:12.5px;font-weight:700;padding:6px 11px;border-radius:999px;background:#fff;border:1.5px solid #e3e5ea;color:#1f2430}.opt button.on{background:#F05A28;border-color:#F05A28;color:#fff}.hint{display:block;font-size:11.5px;color:#8a91a0;margin-top:2px}
+.opt{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.opt button{font:inherit;font-size:12.5px;font-weight:700;padding:6px 11px;border-radius:999px;background:#fff;border:1.5px solid #e3e5ea;color:#1f2430}.opt button.on{background:#F05A28;border-color:#F05A28;color:#fff}.del{font:inherit;font-size:12.5px;font-weight:700;color:#d92d20;background:#fff;border:1.5px solid #f3c4c0;border-radius:999px;padding:6px 12px;margin-top:8px}.hint{display:block;font-size:11.5px;color:#8a91a0;margin-top:2px}
 .btn{display:block;width:100%;text-align:center;font:inherit;font-weight:800;border-radius:13px;padding:14px 0;font-size:15.5px;border:0;margin-top:8px;text-decoration:none}
 .btn.o{background:#F05A28;color:#fff}.btn.g{background:#0866ff;color:#fff}.btn.w{background:#fff;border:1.5px solid #dfe2e8;color:#1f2430}.btn.t{background:none;color:#8a91a0}
 .ref{text-align:center;background:#fff1e8;border:1.5px dashed #F05A28;border-radius:14px;padding:14px;margin-bottom:10px}
@@ -120,12 +120,13 @@ function optHtml(k){const it=item(k),c=cart[k]; if(!it.opts||!it.opts.length||!c
   return '<div class="opt">'+it.opts.map((o,i)=>`<button class="${c.o&&c.o[i]?'on':''}" onclick="tog('${k}',${i})">${c.o&&c.o[i]?'✓ ':'+ '}${esc(o.name)}${+o.price?' +'+o.price:''}</button>`).join('')+'</div>';}
 function tog(k,i){const c=cart[k]; if(!c) return; c.o=c.o||{}; if(c.o[i]) delete c.o[i]; else c.o[i]=1; drawMenu(); if(!$('pCart').classList.contains('hide')) drawCart();}
 function chg(k,d){const c=cart[k]||{q:0,note:'',o:{}}; c.q=Math.max(0,Math.min(99,c.q+d)); if(c.q) cart[k]=c; else delete cart[k]; drawMenu(); if(!$('pCart').classList.contains('hide')) drawCart();}
+function del(k){delete cart[k]; drawMenu(); drawCart();}
 function total(){let t=0; for(const k in cart) t+=cart[k].q*unit(k); return t;}
 function drawCart(){
   const ks=Object.keys(cart);
   if(!ks.length){show('pMenu');return;}
   $('lines').innerHTML=ks.map(k=>{const it=item(k),c=cart[k];
-    return `<div class="line"><b>×${c.q}</b><div class="x">${esc(it.name)}${optHtml(k)}<input placeholder="โน้ต เช่น ไม่เผ็ด" maxlength="60" value="${esc(c.note)}" oninput="cart['${k}'].note=this.value"></div><div style="text-align:right"><em>${c.q*unit(k)}</em><div class="stp" style="margin-top:6px"><button onclick="chg('${k}',-1)">−</button><button class="f" onclick="chg('${k}',1)">+</button></div></div></div>`;}).join('');
+    return `<div class="line"><b>×${c.q}</b><div class="x">${esc(it.name)}${optHtml(k)}<input placeholder="โน้ต เช่น ไม่เผ็ด" maxlength="60" value="${esc(c.note)}" oninput="cart['${k}'].note=this.value"></div><div style="text-align:right"><em>${c.q*unit(k)}</em><div class="stp" style="margin-top:6px"><button onclick="chg('${k}',-1)">−</button>${c.q}<button class="f" onclick="chg('${k}',1)">+</button></div><button class="del" onclick="del('${k}')">🗑 ลบ</button></div></div>`;}).join('');
   $('sum').textContent=total()+' บาท';
 }
 function chips(id,cb){$(id).addEventListener('click',e=>{const b=e.target.closest('button'); if(!b)return; $(id).querySelectorAll('button').forEach(x=>x.classList.remove('on')); b.classList.add('on'); cb(b.dataset.v);});}
