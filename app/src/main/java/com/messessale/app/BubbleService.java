@@ -2566,7 +2566,7 @@ public class BubbleService extends Service {
             filter = F_ORDERS; refreshFilters(); rebuildBody();
             refreshFbPost();
         }
-        else if (web && !filter.equals(F_WEB)) { filter = F_WEB; refreshFilters(); rebuildBody(); pollWeb(); }
+        else if (web && !filter.equals(F_WEB)) { filter = F_WEB; refreshFilters(); rebuildBody(); pollWeb(); refreshWebMenu(); }
         else if (!card && !ord && !web && (filter.equals("คำพูด") || filter.equals(F_ORDERS) || filter.equals(F_WEB))) { filter = "ทั้งหมด"; refreshFilters(); rebuildBody(); }
     }
 
@@ -2597,7 +2597,43 @@ public class BubbleService extends Service {
         }).start();
     }
 
+    private String webDelArm = null;   // ออเดอร์ลูกค้าที่กดลบครั้งแรกแล้ว (รอกดยืนยัน)
     private void buildWebOrders() {
+        // ---- เปิด/ปิดร้านบนหน้าเว็บลูกค้า ----
+        {
+            final String sm = PosSender.shopMode;
+            boolean closed = PosSender.shopClosed();
+            LinearLayout sb = col(this);
+            sb.setBackground(glass(this, closed ? 0xFFFEE2E2 : MINT_SOFT, 14, closed ? RED : MINT));
+            sb.setPadding(dp(this,12), dp(this,9), dp(this,12), dp(this,10));
+            String why = sm.equals("closed") ? "ปิดเอง — ลูกค้าสั่งได้เฉพาะนัดเวลาล่วงหน้า" : sm.equals("open") ? "เปิดเอง — รับออเดอร์แม้นอกเวลา" : closed ? "นอกเวลา 10:00–ตี 1 — ลูกค้าสั่งได้เฉพาะนัดเวลาล่วงหน้า" : "ตามเวลา 10:00–ตี 1";
+            sb.addView(text(this, (closed ? "🔴 หน้าเว็บ: ปิดรับออเดอร์" : "🟢 หน้าเว็บ: เปิดรับออเดอร์") + "  ·  " + why, 12.5f, true, closed ? RED : MINT));
+            LinearLayout sr = row(this);
+            String[][] opts = { {"auto", "🕙 ตามเวลา"}, {"open", "🟢 เปิดร้าน"}, {"closed", "🔴 ปิดร้าน"} };
+            for (int i = 0; i < opts.length; i++) {
+                final String mv = opts[i][0];
+                boolean on = sm.equals(mv);
+                TextView c = text(this, opts[i][1], 12.5f, true, on ? WHITE : TXT);
+                c.setGravity(Gravity.CENTER); c.setSingleLine(true);
+                c.setPadding(dp(this, 6), dp(this, 10), dp(this, 6), dp(this, 10));
+                c.setBackground(on ? glass(this, mv.equals("closed") ? RED : mv.equals("open") ? MINT : SKY, 12, 0) : glass(this, SURFACE, 12, LINE));
+                Fx.onTap(c, () -> {
+                    if (sm.equals(mv)) return;
+                    PosSender.shopMode = mv; rebuildBody();
+                    new Thread(() -> {
+                        try { PosSender.setShopMode(BubbleService.this, mv); posUi.post(() -> Toast.makeText(BubbleService.this, mv.equals("closed") ? "ปิดรับออเดอร์บนหน้าเว็บแล้ว" : mv.equals("open") ? "เปิดรับออเดอร์บนหน้าเว็บแล้ว" : "กลับไปเปิด/ปิดตามเวลา 10:00–ตี 1", Toast.LENGTH_SHORT).show()); }
+                        catch (Exception e) { PosSender.shopMode = sm; posUi.post(() -> { Toast.makeText(BubbleService.this, "❌ เปลี่ยนสถานะร้านไม่สำเร็จ — เช็คเน็ต", Toast.LENGTH_LONG).show(); if (panelOpen && filter.equals(F_WEB)) rebuildBody(); }); }
+                    }).start();
+                });
+                LinearLayout.LayoutParams cl = lpw(1); if (i > 0) cl.leftMargin = dp(this, 6);
+                sr.addView(c, cl);
+            }
+            LinearLayout.LayoutParams srl = lp(MATCH, WRAP); srl.topMargin = dp(this, 8);
+            sb.addView(sr, srl);
+            LinearLayout.LayoutParams sbl = lp(MATCH, WRAP); sbl.bottomMargin = dp(this, 10);
+            bodyBox.addView(sb, sbl);
+        }
+
         LinearLayout h = row(this);
         h.addView(Masonry.header(this, "ลูกค้าสั่งผ่านลิงก์ (" + webOrders.size() + ")", SKY), lpw(1));
         TextView rf = chip(this, "⟳", false);
@@ -2689,11 +2725,19 @@ public class BubbleService extends Service {
             ld.setPadding(dp(this,8), dp(this,9), dp(this,8), dp(this,9));
             Fx.onTap(ld, () -> loadWebOrder(w));
             acts.addView(ld, lpw(2));
-            TextView del = button(this, "🗑 ลบ", glass(this, SURFACE, 10, LINE), 12.5f);
+            final boolean arm = w.code.equals(webDelArm);
+            TextView del = button(this, arm ? "ยืนยันลบ?" : "🗑 ลบ", glass(this, arm ? RED : SURFACE, 10, arm ? 0 : LINE), 12.5f);
+            if (arm) del.setTextColor(WHITE);
             del.setPadding(dp(this,8), dp(this,9), dp(this,8), dp(this,9));
-            LinearLayout.LayoutParams dl = lpw(0.8f); dl.leftMargin = dp(this, 6);
-            Fx.onHold(del, () -> removeWebOrder(w.code, true));
-            Fx.onTap(del, () -> Toast.makeText(this, "กดค้างที่ปุ่มลบเพื่อยืนยัน", Toast.LENGTH_SHORT).show());
+            LinearLayout.LayoutParams dl = lpw(1f); dl.leftMargin = dp(this, 6);
+            Fx.onTap(del, () -> {
+                if (!w.code.equals(webDelArm)) {
+                    webDelArm = w.code; rebuildBody();
+                    posUi.postDelayed(() -> { if (w.code.equals(webDelArm)) { webDelArm = null; if (panelOpen && filter.equals(F_WEB)) rebuildBody(); } }, 4000);
+                    return;
+                }
+                webDelArm = null; removeWebOrder(w.code, true);
+            });
             acts.addView(del, dl);
             LinearLayout.LayoutParams al = lp(MATCH, WRAP); al.topMargin = dp(this, 9);
             card.addView(acts, al);
@@ -2843,7 +2887,7 @@ public class BubbleService extends Service {
         refreshBubble();
         new Thread(() -> {
             try { PosSender.deleteWebOrder(BubbleService.this, code); if (toast) posUi.post(() -> Toast.makeText(BubbleService.this, "ลบ " + code + " แล้ว", Toast.LENGTH_SHORT).show()); }
-            catch (Exception e) { posUi.post(this::pollWeb); }
+            catch (Exception e) { posUi.post(() -> { Toast.makeText(BubbleService.this, "❌ ลบ " + code + " ไม่สำเร็จ — เช็คเน็ตแล้วลองใหม่", Toast.LENGTH_LONG).show(); pollWeb(); }); }
         }).start();
     }
 
