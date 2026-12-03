@@ -113,6 +113,7 @@ public class BubbleService extends Service {
     private String editingLabel = "";
     private TextView posBtn;                                   // แถบใส่ราคา/โน้ต อยู่เหนือรายการ (ไม่โดนคีย์บอร์ดบัง)
     private List<TextView> filterChips = new ArrayList<>();
+    private View filterBar, searchBar;   // แถบหมวดเมนู + ช่องค้นหา (โชว์เฉพาะโหมดตอบลูกค้า/แจ้งพนักงาน)
     private int shipFee = -1; // -1 = ยังไม่เลือก, 0 = ส่งฟรี
     private static final int[] SHIP_FEES = {0, 10, 20, 30, 40};
 
@@ -582,6 +583,7 @@ public class BubbleService extends Service {
         fScroll.addView(fRow);
         LinearLayout.LayoutParams fLp = lp(MATCH, WRAP); fLp.topMargin = dp(this, 12);
         panelView.addView(fScroll, fLp);
+        filterBar = fScroll;
 
         // ---- ค้นหาเมนู ----
         LinearLayout sRow = row(this);
@@ -605,6 +607,7 @@ public class BubbleService extends Service {
         sRow.addView(sClear);
         LinearLayout.LayoutParams srLp = lp(MATCH, WRAP); srLp.topMargin = dp(this, 10);
         panelView.addView(sRow, srLp);
+        searchBar = sRow;
         watchKeyboard(searchInput);
 
         // ---- แถบใส่ราคา / โน้ต (โชว์เฉพาะตอนกำลังแก้) ----
@@ -2557,6 +2560,9 @@ public class BubbleService extends Service {
         segCustomer.setTextColor(mode == MsgBuilder.MODE_CUSTOMER ? WHITE : 0xFF6B7280);
         segStaff.setBackground(mode == MsgBuilder.MODE_STAFF ? glass(this, ACCENT, 10, 0) : null);
         segStaff.setTextColor(mode == MsgBuilder.MODE_STAFF ? WHITE : 0xFF6B7280);
+        int menuVis = (mode == MsgBuilder.MODE_CUSTOMER || mode == MsgBuilder.MODE_STAFF) ? View.VISIBLE : View.GONE;
+        if (filterBar != null) filterBar.setVisibility(menuVis);
+        if (searchBar != null) searchBar.setVisibility(menuVis);
         int vis = mode == MsgBuilder.MODE_STAFF ? View.VISIBLE : View.GONE;
         staffRow.setVisibility(vis);
         if (staffPay != null) staffPay.setVisibility(vis);
@@ -2597,6 +2603,15 @@ public class BubbleService extends Service {
         }).start();
     }
 
+    /** แปลงข้อความ error ทางเทคนิคเป็นคำที่อ่านง่าย */
+    private static String niceErr(String e) {
+        if (e == null) return "ลองกด ⟳ อีกครั้ง";
+        String l = e.toLowerCase();
+        if (l.contains("resolve host") || l.contains("no address") || l.contains("unreachable") || l.contains("failed to connect") || l.contains("timeout") || l.contains("timed out") || l.contains("connection") || l.contains("socket"))
+            return "ต่อเน็ตไม่ได้ เช็คสัญญาณแล้วกด ⟳";
+        if (l.contains("http 401") || l.contains("http 403") || l.contains("permission")) return "ระบบไม่อนุญาต (แจ้งผู้ดูแลแอป)";
+        return (e.length() > 80 ? e.substring(0, 80) + "…" : e) + " — กด ⟳ ลองใหม่";
+    }
     private String webDelArm = null;   // ออเดอร์ลูกค้าที่กดลบครั้งแรกแล้ว (รอกดยืนยัน)
     private void buildWebOrders() {
         // ---- เปิด/ปิดร้านบนหน้าเว็บลูกค้า ----
@@ -2653,7 +2668,7 @@ public class BubbleService extends Service {
         bodyBox.addView(lk, lkl);
 
         if (!webErr.isEmpty()) {
-            TextView er = text(this, "⚠️ ดึงรายการลูกค้าสั่งไม่ได้: " + webErr, 12, true, RED);
+            TextView er = text(this, "⚠️ ดึงรายการลูกค้าสั่งไม่ได้ — " + niceErr(webErr), 12, true, RED);
             er.setBackground(glass(this, 0xFFFEE2E2, 10, RED)); er.setPadding(dp(this,10), dp(this,8), dp(this,10), dp(this,8));
             LinearLayout.LayoutParams el = lp(MATCH, WRAP); el.bottomMargin = dp(this, 8);
             bodyBox.addView(er, el);
