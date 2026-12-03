@@ -481,7 +481,7 @@ public class PosSender {
     /* ============ Mobile Order: ลูกค้าสั่งผ่านลิงก์ ============ */
     public static final String PUB = "bangfan";                       // ชื่อร้านบนหน้าเว็บ (สาธารณะ)
     private static final String WEB_KEY = "~SzogWMaEhV3zZdYbj5WX9JBl";                 // กุญแจอ่านรายการ "ลูกค้าสั่ง" (ตรงกับกฎ Firebase)
-    public static final String ORDER_LINK = "https://onisan1999.github.io/messes-sale/";
+    public static final String ORDER_LINK = "https://onisan1999.github.io/bangfan/";
 
     public static class WebItem { public String name = ""; public int qty = 1, price = 0; public String note = ""; }
     public static class WebOrder {
