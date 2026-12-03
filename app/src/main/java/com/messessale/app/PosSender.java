@@ -544,9 +544,24 @@ public class PosSender {
     /** เมนูบนหน้าเว็บ + รายการที่ปิด "ของหมด" */
     public static final java.util.List<String[]> webMenu = new java.util.ArrayList<>();   // {หมวด, ชื่อ, ราคา}
     public static final java.util.Set<String> soldOut = new java.util.HashSet<>();
+    /** โหมดร้านบนหน้าเว็บลูกค้า: auto = ตามเวลา 10:00–ตี 1 · open = บังคับเปิด · closed = บังคับปิด */
+    public static volatile String shopMode = "auto";
+    public static final String SHOP_KEY = "__shop";
+    public static boolean inHours() {
+        java.util.Calendar c = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("Asia/Bangkok"));
+        int h = c.get(java.util.Calendar.HOUR_OF_DAY); return h >= 10 || h < 1;
+    }
+    public static boolean shopClosed() { return "closed".equals(shopMode) || (!"open".equals(shopMode) && !inHours()); }
+    public static void setShopMode(Context c, String mode) throws Exception {
+        JSONObject o = new JSONObject();
+        o.put("pub/" + PUB + "/soldout/" + SHOP_KEY, "auto".equals(mode) ? JSONObject.NULL : (Object) mode);
+        o.put("shops/" + shop(c) + "/pubStamp", new JSONObject().put(".sv", "timestamp"));
+        httpRaw(rootUrl(c) + "/.json", "PATCH", o.toString());
+        shopMode = mode;
+    }
     public static void fetchWebMenu(Context c) throws Exception {
         String body = httpRaw(rootUrl(c) + "/pub/" + PUB + ".json", "GET", null);
-        java.util.List<String[]> m = new java.util.ArrayList<>(); java.util.Set<String> so = new java.util.HashSet<>();
+        java.util.List<String[]> m = new java.util.ArrayList<>(); java.util.Set<String> so = new java.util.HashSet<>(); String sm = "auto";
         if (body != null && !body.trim().equals("null") && !body.trim().isEmpty()) {
             JSONObject root = new JSONObject(body);
             JSONObject menu = root.optJSONObject("menu");
@@ -557,9 +572,10 @@ public class PosSender {
                 for (int j = 0; j < its.length(); j++) { JSONObject it = its.optJSONObject(j); if (it != null) m.add(new String[]{cat.optString("name", ""), it.optString("name", ""), String.valueOf(it.optInt("price", 0))}); }
             }
             JSONObject sj = root.optJSONObject("soldout");
-            if (sj != null) { java.util.Iterator<String> ks = sj.keys(); while (ks.hasNext()) so.add(ks.next()); }
+            if (sj != null) { java.util.Iterator<String> ks = sj.keys(); while (ks.hasNext()) { String k = ks.next(); if (SHOP_KEY.equals(k)) { String v = sj.optString(k, ""); if (v.equals("open") || v.equals("closed")) sm = v; } else so.add(k); } }
         }
         synchronized (webMenu) { webMenu.clear(); webMenu.addAll(m); soldOut.clear(); soldOut.addAll(so); }
+        shopMode = sm;
     }
     public static void setSoldOut(Context c, String name, boolean out) throws Exception {
         JSONObject o = new JSONObject();
