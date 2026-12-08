@@ -45,7 +45,7 @@ public class MsgBuilder {
             boolean isShip = c.name.equals("ค่าส่ง");
             for (MenuData.Item it : c.items) {
                 if (it.qty <= 0) continue;
-                int line = it.price * it.qty;
+                int line = (it.price + MenuOpts.extraOf(it)) * it.qty;
                 total += line;
                 sb.append(it.name);
                 if (isShip && !dest.isEmpty() && !it.name.contains(dest)) sb.append(" ").append(dest);
@@ -80,7 +80,7 @@ public class MsgBuilder {
         int total = 0;
         for (MenuData.Cat c : cats)
             for (MenuData.Item it : c.items)
-                if (it.qty > 0) total += it.price * it.qty;
+                if (it.qty > 0) total += (it.price + MenuOpts.extraOf(it)) * it.qty;
         return total;
     }
 

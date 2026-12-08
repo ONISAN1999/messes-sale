@@ -565,6 +565,7 @@ public class PosSender {
         if (body != null && !body.trim().equals("null") && !body.trim().isEmpty()) {
             JSONObject root = new JSONObject(body);
             JSONObject menu = root.optJSONObject("menu");
+            MenuOpts.store(c, menu == null ? "" : menu.toString());
             JSONArray cats = menu == null ? null : menu.optJSONArray("cats");
             if (cats != null) for (int i = 0; i < cats.length(); i++) {
                 JSONObject cat = cats.optJSONObject(i); if (cat == null) continue;

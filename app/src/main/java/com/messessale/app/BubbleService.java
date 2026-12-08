@@ -160,6 +160,7 @@ public class BubbleService extends Service {
 
     @Override public void onCreate() {
         super.onCreate();
+        MenuOpts.init(this);
         cats = Store.loadMenu(this);
         cards = Store.loadCards(this);
         wm = (WindowManager) getSystemService(WINDOW_SERVICE);
@@ -1925,11 +1926,33 @@ public class BubbleService extends Service {
             card.addView(nt);
         }
 
+        // ---- ตัวเลือกของเมนู (เช่น ผ่ากุ้ง / ชีส +40) — แตะเพื่อเลือก ใส่ลงโน้ตให้ POS คีย์ตัวเลือกอัตโนมัติ ----
+        final List<String[]> optList = on ? MenuOpts.of(it.name) : new ArrayList<String[]>();
+        if (!optList.isEmpty()) {
+            LinearLayout orow = row(this);
+            orow.setPadding(dp(this, 14), dp(this, 6), 0, 0);
+            int shown = 0;
+            for (final String[] op : optList) {
+                if (shown >= 3) break;
+                shown++;
+                final boolean sel = MenuOpts.has(it.note, op[0]);
+                TextView oc = text(this, (sel ? "✓ " : "＋ ") + op[0] + ("0".equals(op[1]) ? "" : " +" + op[1]), 11.5f, true, sel ? WHITE : TXT);
+                oc.setSingleLine(true);
+                oc.setBackground(glass(this, sel ? ACCENT : SURFACE, 20, sel ? 0 : LINE));
+                oc.setPadding(dp(this, 10), dp(this, 6), dp(this, 10), dp(this, 6));
+                LinearLayout.LayoutParams ocl = lp(WRAP, WRAP); ocl.rightMargin = dp(this, 6);
+                Fx.onTap(oc, () -> { it.note = MenuOpts.toggle(it.note, op[0]); rebuildBody(); refreshTotal(); });
+                orow.addView(oc, ocl);
+            }
+            card.addView(orow, lp(MATCH, WRAP));
+        }
+
         // ---- แถวล่าง: ราคา + ปุ่ม − / + ----
         LinearLayout bottom = row(this);
+        int optExtra = MenuOpts.extraOf(it);
         String priceTxt = it.custom
                 ? (it.price > 0 ? it.price + " บาท ✎" : "กำหนดเอง ✎")
-                : (it.price + " บาท");
+                : (it.price + (optExtra > 0 ? " +" + optExtra : "") + " บาท");
         TextView priceLbl = text(this, priceTxt, 13, true, accent);
         priceLbl.setPadding(dp(this, 14), 0, 0, 0);
         if (it.custom) Fx.onTap(priceLbl, () -> { priceEditFor = it; noteEditFor = null; rebuildBody(); });
@@ -2915,15 +2938,27 @@ public class BubbleService extends Service {
         for (PosSender.WebItem wi : w.items) {
             MenuData.Item found = null;
             for (MenuData.Cat c : cats) { if (c.name.equals("ค่าส่ง")) continue; for (MenuData.Item it : c.items) if (it.name.trim().equals(wi.name.trim())) { found = it; break; } if (found != null) break; }
+            if (found == null) {   // ชื่อบนเว็บ (ตาม Wongnai POS) สะกดต่างจากเมนูในแอป → เทียบแบบย่อ
+                String wk = MenuOpts.key(wi.name); int bestD = Integer.MAX_VALUE; boolean tie = false; MenuData.Item best = null;
+                for (MenuData.Cat c : cats) { if (c.name.equals("ค่าส่ง")) continue; for (MenuData.Item it : c.items) {
+                    String ik = MenuOpts.key(it.name);
+                    if (ik.length() < 4 || wk.length() < 4 || !(ik.contains(wk) || wk.contains(ik))) continue;
+                    int dd = Math.abs(ik.length() - wk.length());
+                    if (dd < bestD) { bestD = dd; best = it; tie = false; } else if (dd == bestD) tie = true;
+                } }
+                if (best != null && !tie) found = best;
+            }
+            boolean isNew = false;
             if (found == null) {
                 MenuData.Cat target = null;
                 for (MenuData.Cat c : cats) if (!c.name.equals("ค่าส่ง")) { if (target == null) target = c; if ((wi.name.contains("ข้าว") && c.name.contains("ข้าว")) || (wi.name.contains("กุ้ง") && !wi.name.contains("ข้าว") && c.name.contains("กุ้ง"))) { target = c; break; } }
                 if (target == null) continue;
                 found = MenuData.newItem(wi.name.trim(), wi.price, false);
-                target.items.add(found); added++;
+                target.items.add(found); added++; isNew = true;
             }
             found.qty = wi.qty; found.note = wi.note;
-            if (found.custom || found.price <= 0) found.price = wi.price;
+            int ox = MenuOpts.extraOf(found);   // ราคาจากเว็บรวมตัวเลือกแล้ว → หักออกเพื่อไม่ให้บวกซ้ำ
+            if (isNew || found.custom || found.price <= 0) found.price = Math.max(0, wi.price - ox);
         }
         if (added > 0) { try { Store.saveMenu(this, cats); } catch (Exception ignored) {} }
         webRef = w.code;
