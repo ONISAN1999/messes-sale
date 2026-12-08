@@ -2939,14 +2939,9 @@ public class BubbleService extends Service {
             MenuData.Item found = null;
             for (MenuData.Cat c : cats) { if (c.name.equals("ค่าส่ง")) continue; for (MenuData.Item it : c.items) if (it.name.trim().equals(wi.name.trim())) { found = it; break; } if (found != null) break; }
             if (found == null) {   // ชื่อบนเว็บ (ตาม Wongnai POS) สะกดต่างจากเมนูในแอป → เทียบแบบย่อ
-                String wk = MenuOpts.key(wi.name); int bestD = Integer.MAX_VALUE; boolean tie = false; MenuData.Item best = null;
-                for (MenuData.Cat c : cats) { if (c.name.equals("ค่าส่ง")) continue; for (MenuData.Item it : c.items) {
-                    String ik = MenuOpts.key(it.name);
-                    if (ik.length() < 4 || wk.length() < 4 || !(ik.contains(wk) || wk.contains(ik))) continue;
-                    int dd = Math.abs(ik.length() - wk.length());
-                    if (dd < bestD) { bestD = dd; best = it; tie = false; } else if (dd == bestD) tie = true;
-                } }
-                if (best != null && !tie) found = best;
+                MenuData.Item best = null; int hits = 0;
+                for (MenuData.Cat c : cats) { if (c.name.equals("ค่าส่ง")) continue; for (MenuData.Item it : c.items) if (MenuOpts.same(it.name, wi.name)) { hits++; best = it; } }
+                if (best != null && hits == 1) found = best;
             }
             boolean isNew = false;
             if (found == null) {

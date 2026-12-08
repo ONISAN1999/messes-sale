@@ -16,6 +16,7 @@ public class MenuOpts {
     private static final String K = "web_menu_json";
     private static Context app;
     private static Map<String, List<String[]>> map;   // ชื่อย่อเมนู → [{ชื่อตัวเลือก, ราคาเพิ่ม}]
+    private static Map<String, List<String[]>> mapNoTag = new HashMap<>();   // ชื่อย่อแบบตัดป้าย [..] → ตัวเลือก
     private static boolean tried = false;
 
     public static void init(Context c) { app = c.getApplicationContext(); }
@@ -26,6 +27,19 @@ public class MenuOpts {
         return s.trim().toLowerCase().replace("[", "").replace("]", "").replace("ไซต์", "").replace("ไซส์", "").replaceAll("\\s+", "");
     }
 
+    /** ชื่อแบบย่อ โดยตัดป้ายในวงเล็บเหลี่ยมทิ้งทั้งก้อน เช่น "[ แกะ S ] ข้าวหน้ากุ้งแกะไซต์ S" → "ข้าวหน้ากุ้งแกะs" */
+    static String keyNoTag(String s) { return s == null ? "" : key(s.replaceAll("\\[[^\\]]*\\]", " ")); }
+
+    /** สองชื่อนี้คือเมนูเดียวกันไหม (ตรงแบบย่อ หรือ ตรงเมื่อตัดป้าย [..] ออก) — ไม่เทียบแบบ "มีคำอยู่ข้างใน" */
+    static boolean same(String a, String b) {
+        String ka = key(a), kb = key(b);
+        if (ka.isEmpty() || kb.isEmpty()) return false;
+        if (ka.equals(kb)) return true;
+        if (ka.length() < 4 || kb.length() < 4) return false;
+        String ta = keyNoTag(a), tb = keyNoTag(b);
+        return (!tb.isEmpty() && tb.equals(ka)) || (!ta.isEmpty() && ta.equals(kb)) || (!ta.isEmpty() && ta.equals(tb));
+    }
+
     /** เก็บเมนูเว็บล่าสุด (เรียกหลังดึงจากคลาวด์) */
     public static void store(Context c, String menuJson) {
         try { Store.prefs(c).edit().putString(K, menuJson == null ? "" : menuJson).apply(); } catch (Exception ignored) {}
@@ -34,7 +48,7 @@ public class MenuOpts {
 
     private static void load() {
         if (map != null) return;
-        Map<String, List<String[]>> m = new HashMap<>();
+        Map<String, List<String[]>> m = new HashMap<>(), mt = new HashMap<>();
         String raw = "";
         try { if (app != null) raw = Store.prefs(app).getString(K, ""); } catch (Exception ignored) {}
         try {
@@ -52,12 +66,12 @@ public class MenuOpts {
                             String n = o.optString("name", "").trim(); if (n.isEmpty()) continue;
                             l.add(new String[]{ n, String.valueOf(o.optInt("price", 0)) });
                         }
-                        if (!l.isEmpty()) m.put(key(it.optString("name")), l);
+                        if (!l.isEmpty()) { m.put(key(it.optString("name")), l); String tk = keyNoTag(it.optString("name")); if (!tk.isEmpty()) mt.put(tk, l); }
                     }
                 }
             }
         } catch (Exception ignored) {}
-        map = m;
+        map = m; mapNoTag = mt;
         if (m.isEmpty() && !tried && app != null) {   // ยังไม่เคยมีข้อมูล → ดึงเบื้องหลัง 1 ครั้ง
             tried = true;
             new Thread(() -> { try { PosSender.fetchWebMenu(app); } catch (Exception ignored) {} }).start();
@@ -75,16 +89,12 @@ public class MenuOpts {
         if (k.isEmpty()) return NONE;
         List<String[]> ex = map.get(k);
         if (ex != null) return ex;
-        List<String[]> best = null; int bestDiff = Integer.MAX_VALUE; boolean tie = false;
-        if (k.length() >= 4) for (Map.Entry<String, List<String[]>> e : map.entrySet()) {
-            String kk = e.getKey();
-            if (kk.contains(k) || k.contains(kk)) {
-                int d = Math.abs(kk.length() - k.length());
-                if (d < bestDiff) { bestDiff = d; best = e.getValue(); tie = false; }
-                else if (d == bestDiff && e.getValue() != best) tie = true;
-            }
+        List<String[]> best = null; int hits = 0;
+        String kt = keyNoTag(itemName);
+        if (k.length() >= 4) for (Map.Entry<String, List<String[]>> e : mapNoTag.entrySet()) {
+            if (e.getKey().equals(k) || (!kt.isEmpty() && e.getKey().equals(kt))) { hits++; best = e.getValue(); }
         }
-        if (best != null && !tie) return best;
+        if (best != null && hits == 1) return best;
         if (map.isEmpty() && k.startsWith("กุ้งเผา")) return CUT_ONLY;   // ยังดึงเมนูเว็บไม่ได้ → อย่างน้อยกุ้งเผามี "ผ่ากุ้ง"
         return NONE;
     }
