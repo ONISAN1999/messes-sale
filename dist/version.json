@@ -1,1 +1,1 @@
-{"versionCode":41,"versionName":"4.18","build":130,"apk":"https://raw.githubusercontent.com/ONISAN1999/messes-sale/main/dist/MessesSale.apk","notes":"เมนูที่มีตัวเลือก (เช่น กุ้งเผา → ผ่ากุ้ง, ข้าวหน้ากุ้งผ่า → ชีส +40) มีปุ่มเลือกใต้ชื่อเมนู ราคาบวกให้เอง และ POS คีย์ตัวเลือกให้อัตโนมัติ","at":"2026-12-08T04:55:11Z"}
+{"versionCode":42,"versionName":"4.19","build":133,"apk":"https://raw.githubusercontent.com/ONISAN1999/messes-sale/main/dist/MessesSale.apk","notes":"จำที่อยู่จัดส่งได้ 300 รายการ (เดิม 40) · ตัวเลือกเมนู ผ่ากุ้ง/ชีส ใต้ชื่อเมนู","at":"2026-12-08T08:00:09Z"}
