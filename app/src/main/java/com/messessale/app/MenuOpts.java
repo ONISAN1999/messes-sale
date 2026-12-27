@@ -37,7 +37,7 @@ public class MenuOpts {
         if (ka.equals(kb)) return true;
         if (ka.length() < 4 || kb.length() < 4) return false;
         String ta = keyNoTag(a), tb = keyNoTag(b);
-        return (!tb.isEmpty() && tb.equals(ka)) || (!ta.isEmpty() && ta.equals(kb)) || (!ta.isEmpty() && ta.equals(tb));
+        return (!tb.isEmpty() && tb.equals(ka)) || (!ta.isEmpty() && ta.equals(kb));
     }
 
     /** เก็บเมนูเว็บล่าสุด (เรียกหลังดึงจากคลาวด์) */

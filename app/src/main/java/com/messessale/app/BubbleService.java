@@ -130,10 +130,48 @@ public class BubbleService extends Service {
         @Override public void run() {
             checkDoneOrders();
             pollWeb();
+            if (System.currentTimeMillis() - priceSyncAt > PRICE_SYNC_MS) syncPrices();
             refreshBubble();
             posUi.postDelayed(this, BG_POLL_MS);
         }
     };
+    /* ---- ราคาเมนูตามเว็บสั่งอาหาร (แก้ราคาที่เดียว ใช้ตรงกันทุกที่) ---- */
+    private static final long PRICE_SYNC_MS = 5 * 60000L;
+    private long priceSyncAt = 0;
+
+    private void syncPrices() {
+        priceSyncAt = System.currentTimeMillis();
+        new Thread(() -> {
+            try { PosSender.fetchWebMenu(BubbleService.this); } catch (Exception e) { return; }
+            posUi.post(this::applyWebPrices);
+        }).start();
+    }
+
+    /** ปรับราคาเมนูในแอปให้ตรงกับเว็บ — ชื่อต้องตรงกัน ไม่เดา และไม่แตะเมนูที่กำหนดราคาเองตอนขาย */
+    private void applyWebPrices() {
+        List<String[]> web;
+        synchronized (PosSender.webMenu) { web = new ArrayList<>(PosSender.webMenu); }
+        if (web.isEmpty() || cats == null) return;
+        int n = 0;
+        for (MenuData.Cat c : cats) {
+            if (c.name.equals("ค่าส่ง")) continue;
+            for (MenuData.Item it : c.items) {
+                if (it.custom) continue;
+                String k = MenuOpts.key(it.name);
+                String[] hit = null; int loose = 0;
+                for (String[] w : web) if (MenuOpts.key(w[1]).equals(k)) { hit = w; break; }
+                if (hit == null) { for (String[] w : web) if (MenuOpts.same(it.name, w[1])) { loose++; hit = w; } if (loose != 1) hit = null; }
+                if (hit == null) continue;
+                int p; try { p = Integer.parseInt(hit[2]); } catch (Exception e) { continue; }
+                if (p > 0 && p != it.price) { it.price = p; n++; }
+            }
+        }
+        if (n == 0) return;
+        try { Store.saveMenu(this, cats); } catch (Exception ignored) {}
+        Toast.makeText(this, "อัปเดตราคา " + n + " เมนูให้ตรงกับเว็บแล้ว", Toast.LENGTH_LONG).show();
+        if (panelOpen) { rebuildBody(); refreshTotal(); }
+    }
+
     private boolean posLoading = false;
     private final android.os.Handler posUi = new android.os.Handler(android.os.Looper.getMainLooper());
     private final Runnable posPoll = new Runnable() {

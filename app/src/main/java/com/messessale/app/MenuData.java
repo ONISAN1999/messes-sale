@@ -34,18 +34,18 @@ public class MenuData {
         List<Cat> cats = new ArrayList<>();
 
         Cat shrimp = new Cat("กุ้งเผา");
-        shrimp.items.add(new Item("กุ้งเผาครึ่งโล", 190, false));
-        shrimp.items.add(new Item("กุ้งเผา 1 กิโล", 350, false));
-        shrimp.items.add(new Item("กุ้งเผาไซส์กลาง [ ครึ่งโล ]", 240, false));
-        shrimp.items.add(new Item("กุ้งเผาไซส์กลาง [ 1 โล ]", 400, false));
-        shrimp.items.add(new Item("กุ้งเผาไซส์ใหญ่ [ ครึ่งกิโล ]", 260, false));
-        shrimp.items.add(new Item("กุ้งเผาไซส์ใหญ่ [ 1 กิโล ]", 450, false));
+        shrimp.items.add(new Item("กุ้งเผาครึ่งโล", 210, false));
+        shrimp.items.add(new Item("กุ้งเผา 1 กิโล", 380, false));
+        shrimp.items.add(new Item("กุ้งเผาไซส์กลาง [ ครึ่งโล ]", 260, false));
+        shrimp.items.add(new Item("กุ้งเผาไซส์กลาง [ 1 โล ]", 430, false));
+        shrimp.items.add(new Item("กุ้งเผาไซส์ใหญ่ [ ครึ่งกิโล ]", 290, false));
+        shrimp.items.add(new Item("กุ้งเผาไซส์ใหญ่ [ 1 กิโล ]", 480, false));
         shrimp.items.add(new Item("กุ้งผ่าไซส์ใหญ่ ( ครึ่งโล )", 260, false));
-        shrimp.items.add(new Item("กุ้งหัวแก้วครึ่งกิโล", 260, false));
-        shrimp.items.add(new Item("กุ้งหัวแก้ว 1 กิโล", 450, false));
-        shrimp.items.add(new Item("กุ้งอบเกลือครึ่งกิโลกรัม", 190, false));
-        shrimp.items.add(new Item("กุ้งอบเกลือ 1 กิโล", 350, false));
-        shrimp.items.add(new Item("กุ้งอบชีส ครึ่งกิโล", 250, false));
+        shrimp.items.add(new Item("กุ้งหัวแก้วครึ่งกิโล", 290, false));
+        shrimp.items.add(new Item("กุ้งหัวแก้ว 1 กิโล", 480, false));
+        shrimp.items.add(new Item("กุ้งอบเกลือครึ่งกิโลกรัม", 210, false));
+        shrimp.items.add(new Item("กุ้งอบเกลือ 1 กิโล", 380, false));
+        shrimp.items.add(new Item("กุ้งอบชีส ครึ่งกิโล", 270, false));
         shrimp.items.add(new Item("กุ้งชีสเสียบไม้", 175, false));
         shrimp.items.add(new Item("หอยเชลล์อบชีส 30 ตัว", 190, false));
         shrimp.items.add(new Item("กุ้งตามน้ำหนัก", 0, true));
@@ -54,7 +54,7 @@ public class MenuData {
         Cat rice = new Cat("เมนูข้าว");
         rice.items.add(new Item("ข้าวปูแกะ", 169, false));
         rice.items.add(new Item("ข้าวหน้ากุ้งแกะ L", 180, false));
-        rice.items.add(new Item("ข้าวหน้ากุ้งแกะ S", 130, false));
+        rice.items.add(new Item("ข้าวหน้ากุ้งแกะ S", 149, false));
         rice.items.add(new Item("ข้าวหน้ากุ้งผ่า L", 180, false));
         rice.items.add(new Item("ข้าวหน้ากุ้งผ่า S", 130, false));
         rice.items.add(new Item("ข้าวหน้ากุ้งเผา S", 130, false));

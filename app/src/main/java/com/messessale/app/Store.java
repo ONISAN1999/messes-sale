@@ -70,7 +70,7 @@ public class Store {
     private static List<Card> defaultCards(Context c) {
         List<Card> out = new ArrayList<>();
         out.add(new Card("เมนูกุ้งวันนี้", MsgBuilder.promo()));
-        out.add(new Card("เวลาเปิด-ปิด", "ร้านเปิด 10.00 - 00.00 น. ทุกวันครับ"));
+        out.add(new Card("เวลาเปิด-ปิด", "ร้านเปิด 10.00 น. - ตี 1 ทุกวันครับ"));
         return out;
     }
 
